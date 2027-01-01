@@ -12,6 +12,9 @@ export type BookRecord = {
   publication_year: number | null;
   page_count: number | null;
   isbn: string | null;
+  license_url?: string | null;
+  source_url?: string | null;
+  rights_holder?: string | null;
   language: string;
   license_type: string;
   attribution: string;
@@ -19,7 +22,9 @@ export type BookRecord = {
   can_download: boolean;
   cover_style: Book["cover"];
   cover_path: string | null;
+  archived_at?: string | null;
   authors: { author: JoinedName }[] | null;
+  book_tags?: { tag: JoinedName }[] | null;
   categories: JoinedName;
   book_files: { format: Book["format"][number] }[];
   is_featured?: boolean;
@@ -42,7 +47,7 @@ export type LibrarySearchOptions = {
 export type LibraryPage = { books: Book[]; total: number };
 
 const BOOK_FIELDS =
-  "id, slug, title, description, publisher, publication_year, page_count, isbn, language, license_type, attribution, can_read, can_download, cover_style, cover_path, is_featured, published_at, authors:book_authors(author:authors(name))";
+  "id, slug, title, description, publisher, publication_year, page_count, isbn, language, license_type, license_url, source_url, rights_holder, attribution, can_read, can_download, cover_style, cover_path, is_featured, published_at, authors:book_authors(author:authors(name)), book_tags:book_tags(tag:tags(name))";
 
 function firstName(value: JoinedName) {
   return Array.isArray(value) ? value[0]?.name : value?.name;
@@ -61,8 +66,14 @@ export function mapBook(record: BookRecord): Book {
     publisher: record.publisher ?? "Not specified",
     pages: record.page_count,
     isbn: record.isbn,
+    tags: (record.book_tags ?? [])
+      .map((relation) => firstName(relation.tag))
+      .filter((tag): tag is string => Boolean(tag)),
     format: record.book_files?.map((file) => file.format) ?? [],
     license: record.license_type,
+    licenseUrl: record.license_url,
+    sourceUrl: record.source_url,
+    rightsHolder: record.rights_holder,
     attribution: record.attribution,
     canRead: record.can_read,
     canDownload: record.can_download,

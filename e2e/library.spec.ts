@@ -16,7 +16,7 @@ test("catalog filters and book detail disclose file availability", async ({ page
   await page.getByRole("link", { name: /View The Time Machine by H\. G\. Wells/ }).click();
   await expect(page.getByRole("heading", { name: "The Time Machine" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Reading file not available" })).toBeDisabled();
-  await expect(page.getByText("Catalog record, not a file")).toBeVisible();
+  await expect(page.getByText("Public file access is not enabled")).toBeVisible();
 });
 
 test("mobile menu remains reachable at phone width", async ({ page }) => {
@@ -24,4 +24,15 @@ test("mobile menu remains reachable at phone width", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open menu" }).click();
   await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Explore" })).toBeVisible();
+});
+
+test("homepage responses include baseline security headers", async ({ page }) => {
+  const response = await page.goto("/");
+  expect(response).not.toBeNull();
+  if (!response) throw new Error("Homepage did not return an HTTP response.");
+  const headers = response.headers();
+  expect(headers["x-content-type-options"]).toBe("nosniff");
+  expect(headers["x-frame-options"]).toBe("DENY");
+  expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+  expect(headers["strict-transport-security"]).toContain("max-age=31536000");
 });

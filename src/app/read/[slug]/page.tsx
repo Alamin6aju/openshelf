@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, BookOpen } from "lucide-react";
+import { createBackblazePresignedUrl } from "@/lib/backblaze";
 import { getLibraryBook } from "@/lib/library";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { Reader } from "@/components/reader";
@@ -31,7 +32,7 @@ export default async function ReadBookPage({ params }: { params: Promise<{ slug:
     }
     const { data: record, error } = await supabase
       .from("books")
-      .select("id, book_files(format, storage_path)")
+      .select("id, book_files(format, storage_path, storage_provider)")
       .eq("slug", slug)
       .eq("is_published", true)
       .eq("can_read", true)
@@ -39,11 +40,19 @@ export default async function ReadBookPage({ params }: { params: Promise<{ slug:
     if (error) throw new Error(`Unable to locate the authorized reading file: ${error.message}`);
     const file = record?.book_files?.[0];
     if (file) {
-      const { data: signed, error: signingError } = await supabase.storage
-        .from("book-files")
-        .createSignedUrl(file.storage_path, 3600);
-      if (signingError) throw new Error(`Unable to create a protected reading link: ${signingError.message}`);
-      fileUrl = signed.signedUrl;
+      if (file.storage_provider === "backblaze") {
+        try {
+          fileUrl = await createBackblazePresignedUrl(file.storage_path, "GET", 3600);
+        } catch {
+          throw new Error("Unable to create a protected Backblaze B2 reading link.");
+        }
+      } else {
+        const { data: signed, error: signingError } = await supabase.storage
+          .from("book-files")
+          .createSignedUrl(file.storage_path, 3600);
+        if (signingError) throw new Error(`Unable to create a protected reading link: ${signingError.message}`);
+        fileUrl = signed.signedUrl;
+      }
       format = file.format;
     }
   }
