@@ -112,7 +112,12 @@ export function AdminBookForm() {
       const finalizeResponse = await fetch(`/api/admin/books/${result.bookId}/files`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ format: result.bookFile.format, size: result.bookFile.size, coverUploaded }),
+        body: JSON.stringify({
+          format: result.bookFile.format,
+          size: result.bookFile.size,
+          coverUploaded,
+          coverPath: result.coverFile?.path ?? null,
+        }),
       });
       const finalized = await finalizeResponse.json() as { error?: string; message?: string };
       if (!finalizeResponse.ok) throw new Error(finalized.error ?? "The uploaded files could not be verified.");

@@ -42,10 +42,12 @@ export function validateBookFile(file: Pick<File, "name" | "size" | "type">) {
 
 export function validateCoverFile(file: Pick<File, "name" | "size" | "type">) {
   const extension = file.name.split(".").pop()?.toLocaleLowerCase();
-  const allowedType = ["image/jpeg", "image/png", "image/webp"].includes(file.type);
+  const matchingType =
+    (["jpg", "jpeg"].includes(extension ?? "") && file.type === "image/jpeg") ||
+    (extension === "png" && file.type === "image/png") ||
+    (extension === "webp" && file.type === "image/webp");
   return (
-    allowedType &&
-    ["jpg", "jpeg", "png", "webp"].includes(extension ?? "") &&
+    matchingType &&
     file.size > 0 &&
     file.size <= MAX_COVER_FILE_BYTES
   );

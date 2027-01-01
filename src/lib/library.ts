@@ -19,6 +19,7 @@ export type BookRecord = {
   can_download: boolean;
   cover_style: Book["cover"];
   cover_path: string | null;
+  archived_at?: string | null;
   authors: { author: JoinedName }[] | null;
   categories: JoinedName;
   book_files: { format: Book["format"][number] }[];

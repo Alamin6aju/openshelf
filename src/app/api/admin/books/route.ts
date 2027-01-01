@@ -48,8 +48,11 @@ export async function POST(request: Request) {
   const { metadata, bookFile, coverFile } = parsed.data;
   const isPdf = bookFile.name.toLocaleLowerCase().endsWith(".pdf");
   const extension = isPdf ? "pdf" : "epub";
-  const { data: existing } = await supabase.from("books").select("id, is_published").eq("slug", metadata.slug).maybeSingle();
-  if (existing) return NextResponse.json({ error: "That book URL slug is already in use." }, { status: 409 });
+  const { data: existing, error: existingError } = await supabase.from("books")
+    .select("id, is_published, cover_path, archived_at").eq("slug", metadata.slug).maybeSingle();
+  if (existingError) return NextResponse.json({ error: "The existing book record could not be checked." }, { status: 500 });
+  if (existing?.is_published) return NextResponse.json({ error: "That book URL slug is already in use." }, { status: 409 });
+  if (existing?.archived_at) return NextResponse.json({ error: "Restore this archived book before replacing its draft files." }, { status: 409 });
 
   const { data: category, error: categoryError } = await supabase
     .from("categories")
@@ -62,23 +65,24 @@ export async function POST(request: Request) {
     .select("id").single();
   if (authorError || !author) return NextResponse.json({ error: "The author could not be saved." }, { status: 400 });
 
-  const bookId = crypto.randomUUID();
+  const bookId = existing?.id ?? crypto.randomUUID();
   const filePath = `books/${bookId}/book.${extension}`;
   const coverExtension = coverFile?.name.split(".").pop()?.toLocaleLowerCase();
-  const coverPath = coverFile && coverExtension ? `books/${bookId}/cover.${coverExtension}` : null;
+  const uploadedCoverPath = coverFile && coverExtension
+    ? `books/${bookId}/covers/${crypto.randomUUID()}.${coverExtension}`
+    : null;
   const { data: bookUpload, error: bookUploadError } = await supabase.storage
     .from("book-files").createSignedUploadUrl(filePath, { upsert: true });
   if (bookUploadError || !bookUpload) return NextResponse.json({ error: "A protected upload could not be prepared. Check the book-files bucket and Storage policies." }, { status: 400 });
 
   let coverUpload: { path: string; token: string } | null = null;
-  if (coverPath) {
-    const { data, error } = await supabase.storage.from("book-covers").createSignedUploadUrl(coverPath, { upsert: true });
+  if (uploadedCoverPath) {
+    const { data, error } = await supabase.storage.from("book-covers").createSignedUploadUrl(uploadedCoverPath, { upsert: true });
     if (error || !data) return NextResponse.json({ error: "A protected cover upload could not be prepared. Check the book-covers bucket and Storage policies." }, { status: 400 });
     coverUpload = { path: data.path, token: data.token };
   }
 
-  const { error: bookError } = await supabase.from("books").insert({
-    id: bookId,
+  const bookValues = {
     slug: metadata.slug,
     title: metadata.title,
     description: metadata.description,
@@ -95,18 +99,28 @@ export async function POST(request: Request) {
     can_read: metadata.canRead,
     can_download: metadata.canDownload,
     is_published: false,
+    published_at: null,
     cover_style: "sage",
-    cover_path: coverPath,
-  });
+    cover_path: existing?.cover_path ?? null,
+  };
+  const { error: bookError } = existing
+    ? await supabase.from("books").update(bookValues).eq("id", bookId)
+    : await supabase.from("books").insert({ id: bookId, ...bookValues });
   if (bookError) return NextResponse.json({ error: "The book record could not be saved." }, { status: 400 });
 
+  if (existing) {
+    const { error: deleteRelationError } = await supabase.from("book_authors").delete().eq("book_id", bookId);
+    if (deleteRelationError) return NextResponse.json({ error: "The draft author could not be refreshed." }, { status: 500 });
+  }
   const { error: relationError } = await supabase.from("book_authors").insert({ book_id: bookId, author_id: author.id });
   if (relationError) return NextResponse.json({ error: "The draft was saved, but its author relation could not be saved." }, { status: 500 });
 
   return NextResponse.json({
-    message: "Draft created. Uploading the selected files directly to protected Supabase Storage…",
+    message: existing
+      ? "Draft upload restarted. Uploading the selected files directly to protected Supabase Storage…"
+      : "Draft created. Uploading the selected files directly to protected Supabase Storage…",
     bookId,
     bookFile: { path: bookUpload.path, token: bookUpload.token, format: isPdf ? "PDF" : "EPUB", size: bookFile.size },
-    coverFile: coverUpload && coverFile ? { ...coverUpload, size: coverFile.size } : null,
+    coverFile: coverUpload && coverFile && uploadedCoverPath ? { ...coverUpload, path: uploadedCoverPath, size: coverFile.size } : null,
   }, { status: 201 });
 }

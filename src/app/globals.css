@@ -315,7 +315,7 @@ h2 { margin: 13px 0 0; font: 500 clamp(35px, 4vw, 47px)/1.1 var(--font-heading);
 .account-sections .account-card:last-child { grid-column: 1 / -1; }
 .admin-heading { margin-bottom: 27px; }
 .admin-identity { color: var(--muted); font-size: 10px; }
-.admin-stats { display: grid; grid-template-columns: repeat(4,1fr); gap: 11px; margin-bottom: 39px; }
+.admin-stats { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 11px; margin-bottom: 39px; }
 .admin-stats > div { padding: 15px 17px; border: 1px solid var(--line); background: var(--paper-deep); }
 .admin-stats span { display: block; color: var(--muted); font-size: 10px; }
 .admin-stats strong { display: block; margin-top: 3px; font: 500 30px var(--font-heading); }
@@ -335,7 +335,7 @@ h2 { margin: 13px 0 0; font: 500 clamp(35px, 4vw, 47px)/1.1 var(--font-heading);
 .admin-list { margin-top: 48px; border-top: 1px solid var(--line); }
 .admin-list-heading { display: flex; align-items: baseline; gap: 11px; padding: 20px 0 10px; }
 .admin-list-heading > span { color: var(--muted); font-size: 10px; }
-.admin-book-row { display: grid; grid-template-columns: 1fr auto auto; gap: 15px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.admin-book-row { display: grid; grid-template-columns: minmax(0,1fr) auto repeat(3,auto); gap: 10px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
 .admin-book-row > div { display: flex; flex-direction: column; gap: 3px; }
 .admin-book-row > div a { font: 500 17px var(--font-heading); }
 .admin-book-row > div span { color: var(--muted); font-size: 9px; }

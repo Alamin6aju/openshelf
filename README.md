@@ -4,6 +4,8 @@ OpenShelf is a responsive, rights-conscious digital-library foundation built wit
 
 > **Deployment status:** This repository contains working application routes and Supabase integration points, but it is not a configured production service. Supabase credentials, database migration, first-admin promotion, a rights-reviewed catalog, and hosting configuration are operator tasks. The bundled catalog is metadata for well-known works; it contains no book files. Admin can upload draft records and publish/unpublish reviewed books. Full metadata editing, archive/delete, read/download analytics, and high-volume admin catalog tools are not implemented.
 
+> **Launch checklist:** Follow [`OPENSHELF_LAUNCH_GUIDE.md`](./OPENSHELF_LAUNCH_GUIDE.md) for the exact GitHub, Supabase, Vercel, administrator, first-book, backup, and verification steps. Track verified work and remaining blockers in [`OPENSHELF_PROGRESS.md`](./OPENSHELF_PROGRESS.md). PR #1 is merged; launch-readiness changes should be merged before importing `main` into Vercel.
+
 ## Technology
 
 - Next.js App Router, React, and strict TypeScript
@@ -57,7 +59,7 @@ npm run build
    TAKEDOWN_EMAIL=rights@example.org
    ```
 
-   `SUPABASE_SERVICE_ROLE_KEY` is shown as an optional server-only placeholder for future operations. This implementation does not require it. Never prefix a service-role key with `NEXT_PUBLIC_`, put it in client code, or commit real credentials.
+   These are the only application environment variables required by the current code. A Supabase service-role key is not used or needed; do not add one. Never expose a service-role key in a browser bundle or commit real credentials.
 4. Restart the development server. Public catalog pages now read published records from Supabase. Authenticated members can use the account route and private reading-list policies.
 5. Supabase Auth must have email/password enabled. Set allowed site and redirect URLs for local and deployed origins in **Authentication → URL Configuration**. Email confirmation and password-reset emails also require an SMTP/provider configuration for production.
 
@@ -111,6 +113,8 @@ RLS protects member profiles, progress, bookmarks, and reading lists by `auth.ui
 
 The generated sitemap uses `NEXT_PUBLIC_SITE_URL`; update that value for preview and production deployments. Supabase Storage bandwidth, Vercel usage, and custom domains may incur charges as use grows.
 
+For exact dashboard navigation and a first-admin procedure, use the launch guide. Security boundaries and operational backup/recovery limits are documented in [`SECURITY.md`](./SECURITY.md) and [`docs/OPERATIONS.md`](./docs/OPERATIONS.md). GitHub Actions definitions live in `.github/workflows/`.
+
 ## Current boundaries
 
 - PDF.js provides page rendering/navigation, zoom, fit-to-width, fullscreen, keyboard navigation, and local reading position. EPUB.js provides a table of contents, page/chapter navigation, font size, line spacing, margins, themes, and local position. Signed-in reader progress, bookmarks, and reading lists synchronize through user-scoped tables.
@@ -119,3 +123,5 @@ The generated sitemap uses `NEXT_PUBLIC_SITE_URL`; update that value for preview
 - Featured and recently published shelves are implemented. Popularity-based rankings/recommendations are not yet measured from activity.
 - Bengali is available for the primary navigation and home hero, with a persisted language choice; the rest of the interface is currently English.
 - Supabase-backed authentication, storage, private progress sync, and admin file workflows cannot be end-to-end validated until a real Supabase project, migrations, email delivery, and administrator account are configured.
+- The initial migration creates the schema and policies; later migrations harden helper-function grants and keep site settings private. Apply all pending migrations, not only the initial schema.
+- GitHub Actions run lint, typecheck, unit/E2E tests, build, npm audit, and CodeQL after the launch-readiness changes merge. Production deployment and live Supabase testing still require account setup.

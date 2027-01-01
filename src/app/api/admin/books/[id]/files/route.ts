@@ -7,6 +7,7 @@ const finalizeSchema = z.object({
   format: z.enum(["PDF", "EPUB"]),
   size: z.number().int().positive().max(MAX_BOOK_FILE_BYTES),
   coverUploaded: z.boolean(),
+  coverPath: z.string().nullable(),
 });
 
 async function readSignature(url: string) {
@@ -66,7 +67,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const parsed = finalizeSchema.safeParse(input);
   if (!parsed.success) return NextResponse.json({ error: "Upload details are invalid." }, { status: 400 });
   const { data: book, error: bookError } = await supabase.from("books")
-    .select("id, cover_path").eq("id", id).eq("is_published", false).maybeSingle();
+    .select("id").eq("id", id).eq("is_published", false).maybeSingle();
   if (bookError || !book) return NextResponse.json({ error: "Unpublished book draft not found." }, { status: 404 });
 
   const extension = parsed.data.format === "PDF" ? "pdf" : "epub";
@@ -87,19 +88,25 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     : signature[0] === 0x50 && signature[1] === 0x4b);
   if (!validSignature) return NextResponse.json({ error: "The uploaded file contents do not match the selected format." }, { status: 400 });
 
-  if (parsed.data.coverUploaded && book.cover_path) {
-    const { data: coverInfo, error: coverInfoError } = await supabase.storage.from("book-covers").info(book.cover_path);
+  if (parsed.data.coverUploaded) {
+    const coverPath = parsed.data.coverPath;
+    const prefix = `books/${id}/covers/`;
+    const filename = coverPath?.slice(prefix.length);
+    if (!coverPath?.startsWith(prefix) || !filename || !/^[0-9a-f-]{36}\.(?:jpg|jpeg|png|webp)$/i.test(filename)) {
+      return NextResponse.json({ error: "The uploaded cover path is invalid." }, { status: 400 });
+    }
+    const { data: coverInfo, error: coverInfoError } = await supabase.storage.from("book-covers").info(coverPath);
     if (coverInfoError || !coverInfo || !coverInfo.size || coverInfo.size > MAX_COVER_FILE_BYTES) {
       return NextResponse.json({ error: "Uploaded cover size could not be verified." }, { status: 400 });
     }
-    const { data: coverLink, error: coverLinkError } = await supabase.storage.from("book-covers").createSignedUrl(book.cover_path, 60);
+    const { data: coverLink, error: coverLinkError } = await supabase.storage.from("book-covers").createSignedUrl(coverPath, 60);
     if (coverLinkError || !coverLink) return NextResponse.json({ error: "The uploaded cover could not be verified." }, { status: 400 });
     const coverSignature = await readSignature(coverLink.signedUrl);
     if (!coverSignature || !validImageSignature(coverInfo.contentType, coverSignature)) {
       return NextResponse.json({ error: "The uploaded cover contents do not match a supported image format." }, { status: 400 });
     }
-  } else if (book.cover_path) {
-    await supabase.from("books").update({ cover_path: null }).eq("id", id);
+    const { error: coverUpdateError } = await supabase.from("books").update({ cover_path: coverPath }).eq("id", id);
+    if (coverUpdateError) return NextResponse.json({ error: "The verified cover could not be attached to the draft." }, { status: 500 });
   }
 
   const { error: fileError } = await supabase.from("book_files").upsert({
