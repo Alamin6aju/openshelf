@@ -17,9 +17,12 @@ export const adminBookMetadataSchema = bookMetadataSchema.extend({
   author: z.string().trim().min(1).max(200),
   category: z.string().trim().min(1).max(120),
   publisher: z.string().trim().max(200).nullable(),
+  isbn: z.string().trim().max(32).nullable().default(null),
+  pageCount: z.number().int().positive().max(1_000_000).nullable().default(null),
   licenseUrl: z.string().url().max(2048).nullable(),
   rightsHolder: z.string().trim().max(200).nullable(),
   attribution: z.string().trim().min(1).max(2000),
+  tags: z.array(z.string().trim().min(1).max(80)).max(20).default([]),
 });
 
 export const MAX_BOOK_FILE_BYTES = 100 * 1024 * 1024;

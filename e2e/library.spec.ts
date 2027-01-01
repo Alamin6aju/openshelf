@@ -16,7 +16,7 @@ test("catalog filters and book detail disclose file availability", async ({ page
   await page.getByRole("link", { name: /View The Time Machine by H\. G\. Wells/ }).click();
   await expect(page.getByRole("heading", { name: "The Time Machine" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Reading file not available" })).toBeDisabled();
-  await expect(page.getByText("Catalog record, not a file")).toBeVisible();
+  await expect(page.getByText("Public file access is not enabled")).toBeVisible();
 });
 
 test("mobile menu remains reachable at phone width", async ({ page }) => {

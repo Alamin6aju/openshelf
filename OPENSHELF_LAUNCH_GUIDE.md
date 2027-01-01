@@ -38,7 +38,7 @@ Replace `YOUR_PROJECT_REF` with the Reference ID shown in **Project Settings →
 
 Before `db push`, inspect the migration list. On a fresh project, the initial schema and every later migration should be pending. If the project already contains tables, data, or a different migration history, stop and take a verified backup before reconciling anything. Do not use `db reset`, manually delete migration history, or force an unknown schema into an existing database.
 
-**Expected result:** the migration list shows the repository migrations as applied. The initial migration creates the public schema, RLS policies, indexes, seed metadata, and Storage buckets; the later security migration removes public access to the free-form settings table and limits execution of internal trigger helpers.
+**Expected result:** the migration list shows all repository migrations as applied. They create the public schema, RLS policies, indexes, seed metadata, Storage buckets, security hardening, and `book_files.storage_provider`; the provider migration assigns existing records to Supabase Storage.
 
 ### Verify Storage and Row Level Security
 
@@ -48,6 +48,59 @@ Before `db push`, inspect the migration list. On a fresh project, the initial sc
 4. Do not manually grant `anon` or `authenticated` unrestricted table access to “fix” an application error.
 
 **Expected result:** published metadata is public, member data is owner-scoped, and files remain protected by policy and short-lived signed URLs.
+
+### Optional: store new PDF/EPUB files in Backblaze B2
+
+OpenShelf uses Supabase Auth/PostgreSQL and keeps cover images in Supabase. If all five B2 server environment variables are configured, new book files upload directly to a private Backblaze B2 bucket using S3-compatible presigned URLs. If they are blank, new book files continue using Supabase Storage. Existing file records keep their recorded provider; this setup does not copy old objects.
+
+1. Open the [Backblaze web console](https://secure.backblaze.com/b2_buckets.htm), sign in, and choose **B2 Cloud Storage → Buckets → Create a Bucket**.
+2. Enter a unique lowercase bucket name with no dots (for example, `openshelf-books`), choose **Private**, and create it. Open its details and record the region (for example, `us-west-004`). The S3 endpoint is `https://s3.<region>.backblazeb2.com`.
+3. **Revoke the application key visible in the previously shared screenshot**; it must be treated as compromised. In Backblaze, choose **App Keys → Add a New Application Key**. Name the new key `openshelf-production`, restrict it to this one bucket, and grant only `readFiles`, `writeFiles`, and `deleteFiles`. Do not grant account-wide or bucket-list access. Save the returned key ID and application key in a password manager. Backblaze may show the application key only once. Do not reuse or paste the exposed value anywhere.
+4. Create a bucket CORS policy for the exact production Vercel origin and `http://localhost:3000`. Install the [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html), then configure Backblaze's [S3-compatible CORS settings](https://www.backblaze.com/docs/cloud-storage-enable-cors-with-the-s3-compatible-api). If your Backblaze console has bucket-specific S3 CORS controls, use those. Otherwise, create a **temporary account-level application key** with only `readBuckets` and `writeBuckets` for this setup; the runtime bucket-restricted key cannot change bucket CORS, and must not be used for CORS management:
+
+   ```sh
+   aws configure --profile openshelf-b2-cors
+   ```
+
+   Enter the temporary CORS key ID as the access key, its application key as the secret access key, the bucket region as the default region, and `json` as output format. The CLI saves credentials in your local AWS profile; protect that computer and never put the values in a repository, terminal transcript, or chat.
+
+   Create a local `b2-cors.json` file with this policy, replacing `YOUR_PROJECT.vercel.app` with the exact production host. Add a custom production domain too, if you use one:
+
+   ```json
+   {
+     "CORSRules": [
+       {
+         "AllowedOrigins": ["http://localhost:3000", "https://YOUR_PROJECT.vercel.app"],
+         "AllowedMethods": ["GET", "HEAD", "PUT"],
+         "AllowedHeaders": ["content-type", "range"],
+         "ExposeHeaders": ["accept-ranges", "content-length", "content-range", "content-type", "etag"],
+         "MaxAgeSeconds": 3600
+       }
+     ]
+   }
+   ```
+
+   Apply and verify it, replacing `BUCKET_NAME` and `REGION` with the values above:
+
+   ```sh
+   aws s3api put-bucket-cors --bucket BUCKET_NAME --cors-configuration file://b2-cors.json --endpoint-url https://s3.REGION.backblazeb2.com --profile openshelf-b2-cors
+   aws s3api get-bucket-cors --bucket BUCKET_NAME --endpoint-url https://s3.REGION.backblazeb2.com --profile openshelf-b2-cors
+   ```
+
+   **Expected result:** the verification command returns the configured origins and methods. Do not use `*` for allowed origins or make the bucket public. PDF reading needs `Range` and the exposed content/range headers. Immediately revoke the temporary CORS key in **App Keys** after configuration; do not add it to Vercel or reuse it as the application runtime key.
+5. Configure these exact variables in Vercel **Settings → Environment Variables** for **Production** (and locally in ignored `.env.local` if testing locally):
+
+   | Name | Value |
+   | --- | --- |
+   | `BACKBLAZE_B2_ENDPOINT` | `https://s3.<region>.backblazeb2.com` |
+   | `BACKBLAZE_B2_REGION` | Exact bucket region, e.g. `us-west-004` |
+   | `BACKBLAZE_B2_BUCKET` | Exact lowercase bucket name |
+   | `BACKBLAZE_B2_KEY_ID` | New restricted key ID |
+   | `BACKBLAZE_B2_APPLICATION_KEY` | New restricted application key |
+
+   These are server-only secrets; never prefix them with `NEXT_PUBLIC_`. Leave all five blank to keep book-file uploads on Supabase. Save and redeploy after changing them.
+
+**Expected result:** after the provider migration is applied and Vercel redeploys, new PDF/EPUB objects upload to private B2 and use short-lived signed URLs for reading, downloading, verification, and deletion. Covers continue using the Supabase `book-covers` bucket. Existing book-file rows remain readable from Supabase. For production, do not enable the B2 variables until the private bucket, restricted key, and CORS policy are configured.
 
 ### Configure authentication and email
 
@@ -72,6 +125,11 @@ Before `db push`, inspect the migration list. On a fresh project, the initial sc
    | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase publishable/anon key from **Project Settings → API Keys** |
    | `NEXT_PUBLIC_SITE_URL` | The exact HTTPS production domain shown in Vercel **Settings → Domains** |
    | `TAKEDOWN_EMAIL` | An inbox monitored by the library operator |
+   | `BACKBLAZE_B2_ENDPOINT` | Optional; B2 S3 endpoint, e.g. `https://s3.us-west-004.backblazeb2.com` |
+   | `BACKBLAZE_B2_REGION` | Optional; exact B2 bucket region |
+   | `BACKBLAZE_B2_BUCKET` | Optional; private B2 bucket name |
+   | `BACKBLAZE_B2_KEY_ID` | Optional; bucket-restricted key ID |
+   | `BACKBLAZE_B2_APPLICATION_KEY` | Optional; bucket-restricted application key |
 
    Apply these to **Production**. Only add them to Preview if you explicitly want previews to access the same Supabase project and its data. The anon/publishable key is designed for browser use; RLS is the security boundary. This app does not require a service-role key. Do not add one.
 5. Choose a project name. If Vercel offers the clean `openshelf.vercel.app` domain, use it; otherwise use the exact default domain displayed in **Settings → Domains**. Availability is not guaranteed.
@@ -108,7 +166,7 @@ Vercel's GitHub integration normally creates preview deployments for pull reques
 ## 5. Add and publish a rights-cleared book
 
 1. Sign in as the administrator and open `/admin`.
-2. In **Add a book**, enter title, author, subject, slug, year, language, publisher, license, license URL, source URL, rights holder, attribution, and description.
+2. In **Add a book**, enter title, author, subject, slug, year, language, publisher, ISBN and page count when known, license, license URL, source URL, rights holder, attribution, description, and comma-separated tags.
 3. Select a PDF or EPUB file up to 100 MB. Optionally select a JPG, PNG, or WebP cover up to 5 MB.
 4. Choose **Enable reading online** and/or **Permit downloads** only when that specific edition's license permits the corresponding use.
 5. Check the rights confirmation only after verifying the edition, jurisdiction, source, and attribution. Select **Save as draft**.
@@ -116,7 +174,7 @@ Vercel's GitHub integration normally creates preview deployments for pull reques
 7. In **Catalog records**, review the new draft and select **Publish** only after the rights review. Publishing requires a confirmed rights record and an uploaded file.
 8. Open the public book page and verify the details, format, read/download permissions, cover, and attribution.
 
-**Current admin limits:** book creation, draft upload, publishing, unpublishing, archive/restore, deletion, and basic total/published/draft/archived/member counts are implemented. Archive first unpublishes a book; restore returns it as a draft. Delete asks for confirmation, unpublishes the record, removes its Storage objects, then deletes the database record. If Storage removal fails, the record remains unpublished and the API returns an error. Editing metadata after upload, advanced admin search/pagination, and read/download analytics are not yet implemented.
+**Current admin limits:** book creation, draft upload, metadata editing, tag assignment, publishing, unpublishing, archive/restore, deletion, and basic total/published/draft/archived/member counts are implemented. Metadata edits require administrators to reconfirm rights. Archive first unpublishes a book; restore returns it as a draft. Delete asks for confirmation, unpublishes the record, removes its objects from their recorded storage provider, then deletes the database record. If storage removal fails, the record remains unpublished and the API returns an error. Advanced admin search/pagination and read/download analytics are not yet implemented.
 
 **Expected result:** the book appears publicly only after an administrator publishes it. The bundled sample records are metadata only and contain no book files.
 
@@ -143,6 +201,8 @@ Do not mark authentication, upload, RLS, reader, or admin production journeys ve
 | Auth callback returns to login | Check Supabase **Authentication → URL Configuration** for the exact HTTPS Site URL and callback redirect pattern; verify email delivery and link expiry. |
 | `/admin` redirects to account | Confirm the signed-in user has one `profiles.role = 'admin'` row and sign out/in to refresh the session. |
 | Upload returns 403 | Confirm all migrations were applied, the user is an admin, `book-files` is private, and Storage policies exist. Never make the bucket public. |
+| B2 upload fails or the browser reports a CORS error | Confirm all five `BACKBLAZE_B2_*` values match the private bucket/region, the key is restricted to that bucket with read/write/delete, and the B2 S3 CORS rules allow the exact production origin plus `PUT`, `GET`, `HEAD`, `content-type`, and `range`. Redeploy after environment changes. |
+| B2 reader cannot load pages or seek | Confirm the bucket remains private, the `book_files.storage_provider` migration is applied, and the CORS rule exposes `Accept-Ranges`, `Content-Range`, `Content-Length`, `Content-Type`, and `ETag`. |
 | Upload fails verification | Use a valid PDF/EPUB with matching extension/MIME and signature; keep within 100 MB. For covers use valid JPEG/PNG/WebP within 5 MB. |
 | Reader says no file is available | Confirm the record is published, `can_read` is enabled, a `book_files` row exists, and the matching object exists in the private bucket. |
 | Download is unavailable | Confirm the specific license permits downloads, `can_download` is enabled, and the book is published. |

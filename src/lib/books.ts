@@ -10,6 +10,10 @@ export type Book = {
   publisher: string;
   pages: number | null;
   isbn: string | null;
+  tags?: string[];
+  licenseUrl?: string | null;
+  sourceUrl?: string | null;
+  rightsHolder?: string | null;
   format: ("PDF" | "EPUB")[];
   license: string;
   attribution: string;

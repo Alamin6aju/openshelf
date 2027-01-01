@@ -23,7 +23,7 @@ export default async function AdminPage() {
     supabase.from("profiles").select("id", { count: "exact", head: true }),
   ]);
   const { data: records, error: recordsError } = await supabase.from("books")
-    .select("id, slug, title, description, publisher, publication_year, page_count, isbn, language, license_type, attribution, can_read, can_download, cover_style, cover_path, is_published, archived_at, authors:book_authors(author:authors(name)), categories(name), book_files(format)")
+    .select("id, slug, title, description, publisher, publication_year, page_count, isbn, language, license_type, license_url, source_url, rights_holder, attribution, can_read, can_download, cover_style, cover_path, is_published, archived_at, authors:book_authors(author:authors(name)), categories(name), book_files(format), book_tags:book_tags(tag:tags(name))")
     .order("created_at", { ascending: false });
   if (recordsError) throw new Error(`Unable to load library administration: ${recordsError.message}`);
   const adminBooks = ((records ?? []) as unknown as BookRecord[]).map((record) => ({

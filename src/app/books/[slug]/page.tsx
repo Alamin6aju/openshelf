@@ -51,7 +51,8 @@ export default async function BookDetailPage({ params }: { params: Promise<{ slu
             {book.canDownload && <a className="button button-outline" href={`/api/books/${book.id}/download`}><Download size={16} /> Download</a>}
           </div>
           <BookActions book={book} isAuthenticated={Boolean(user)} initialSaved={Boolean(savedItem)} initialBookmarked={Boolean(bookmark)} />
-          <div className="availability-note"><span className="availability-dot" /><div><strong>Catalog record, not a file</strong><p>This listing records a public-domain work, but OpenShelf does not currently host a readable or downloadable copy. We won’t offer a download until a verified file is added.</p></div></div>
+          {!book.canRead && !book.canDownload && <div className="availability-note"><span className="availability-dot" /><div><strong>Public file access is not enabled</strong><p>This edition does not currently have a verified reading or downloadable copy enabled on OpenShelf. We only offer access after the file and its distribution rights have been reviewed.</p></div></div>}
+          {book.tags?.length ? <div className="detail-tags" aria-label="Book tags">{book.tags.map((tag) => <span key={tag}>{tag}</span>)}</div> : null}
           <dl className="book-facts">
             <div><dt>Original publisher</dt><dd>{book.publisher}</dd></div>
             <div><dt>First published</dt><dd>{book.year > 0 ? book.year : `${Math.abs(book.year)} BCE`}</dd></div>

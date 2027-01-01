@@ -57,6 +57,10 @@ export function AdminBookForm() {
       language: String(formData.get("language") ?? ""),
       publicationYear: Number(formData.get("publicationYear")),
       publisher: String(formData.get("publisher") ?? ""),
+      isbn: String(formData.get("isbn") ?? "").trim() || null,
+      pageCount: String(formData.get("pageCount") ?? "").trim()
+        ? Number(formData.get("pageCount"))
+        : null,
       license: String(formData.get("license") ?? ""),
       licenseUrl: String(formData.get("licenseUrl") ?? "") || null,
       sourceUrl: String(formData.get("sourceUrl") ?? "") || null,
@@ -65,6 +69,7 @@ export function AdminBookForm() {
       canRead: formData.get("canRead") === "on",
       canDownload: formData.get("canDownload") === "on",
       rightsConfirmed: formData.get("rightsConfirmed") === "on",
+      tags: String(formData.get("tags") ?? "").split(",").map((tag) => tag.trim()).filter(Boolean),
     };
     try {
       const response = await fetch("/api/admin/books", {
@@ -80,26 +85,49 @@ export function AdminBookForm() {
         error?: string;
         message?: string;
         bookId?: string;
-        bookFile?: { path: string; token: string; format: "PDF" | "EPUB"; size: number };
+        bookFile?: {
+          provider: "supabase" | "backblaze";
+          path: string;
+          token?: string;
+          uploadUrl?: string;
+          format: "PDF" | "EPUB";
+          size: number;
+          contentType: string;
+        };
         coverFile?: { path: string; token: string; size: number } | null;
       };
       if (!response.ok) throw new Error(result.error ?? "Upload failed. Try again.");
+      if (!result.bookFile || !result.bookId) throw new Error("The upload service could not continue. Try again.");
       const supabase = createSupabaseBrowserClient();
-      if (!supabase || !result.bookFile || !result.bookId) {
-        throw new Error("The upload service could not continue. Check Supabase browser configuration.");
+      if (result.bookFile.provider === "backblaze") {
+        if (!result.bookFile.uploadUrl) throw new Error("The protected Backblaze B2 upload link is missing.");
+        const uploadUrl = new URL(result.bookFile.uploadUrl);
+        if (uploadUrl.protocol !== "https:" || !uploadUrl.hostname.endsWith(".backblazeb2.com")) {
+          throw new Error("The protected upload link is invalid.");
+        }
+        const uploadResponse = await fetch(uploadUrl, {
+          method: "PUT",
+          headers: { "Content-Type": result.bookFile.contentType },
+          body: bookFile,
+        });
+        if (!uploadResponse.ok) throw new Error("The book file could not be uploaded to Backblaze B2. Check bucket CORS settings.");
+      } else {
+        if (!supabase || !result.bookFile.token) {
+          throw new Error("The upload service could not continue. Check Supabase browser configuration.");
+        }
+        const { error: uploadError } = await supabase.storage.from("book-files").uploadToSignedUrl(
+          result.bookFile.path,
+          result.bookFile.token,
+          bookFile,
+          { contentType: result.bookFile.contentType, upsert: true },
+        );
+        if (uploadError) throw new Error("The book file could not be uploaded to Supabase Storage.");
       }
-      const isPdf = result.bookFile.format === "PDF";
-      const { error: uploadError } = await supabase.storage.from("book-files").uploadToSignedUrl(
-        result.bookFile.path,
-        result.bookFile.token,
-        bookFile,
-        { contentType: isPdf ? "application/pdf" : "application/epub+zip", upsert: true },
-      );
-      if (uploadError) throw new Error("The book file could not be uploaded to Supabase Storage.");
 
       let coverUploaded = false;
       let coverWarning = "";
       if (coverFile && result.coverFile) {
+        if (!supabase) throw new Error("The cover upload service could not continue. Check Supabase browser configuration.");
         const { error } = await supabase.storage.from("book-covers").uploadToSignedUrl(
           result.coverFile.path,
           result.coverFile.token,
@@ -114,7 +142,9 @@ export function AdminBookForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           format: result.bookFile.format,
+          provider: result.bookFile.provider,
           size: result.bookFile.size,
+          bookPath: result.bookFile.path,
           coverUploaded,
           coverPath: result.coverFile?.path ?? null,
         }),
@@ -138,11 +168,14 @@ export function AdminBookForm() {
       <label>URL slug<input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" maxLength={300} /></label>
       <label>Publication year<input name="publicationYear" type="number" min={-3000} max={new Date().getFullYear()} required /></label>
       <label>Language<input name="language" defaultValue="English" required maxLength={35} /></label>
+      <label>ISBN<input name="isbn" maxLength={32} /></label>
+      <label>Page count<input name="pageCount" type="number" min="1" max="1000000" /></label>
       <label>Publisher<input name="publisher" maxLength={200} /></label>
       <label>License<input name="license" required placeholder="Public domain, CC BY 4.0…" maxLength={120} /></label>
       <label>License URL<input name="licenseUrl" type="url" maxLength={2048} /></label>
       <label>Source URL<input name="sourceUrl" type="url" maxLength={2048} /></label>
       <label>Rights holder<input name="rightsHolder" maxLength={200} /></label>
+      <label>Tags<input name="tags" placeholder="Classic, Historical fiction…" maxLength={1600} /></label>
       <label>Attribution<input name="attribution" required maxLength={2000} /></label>
       <label className="form-wide">Description<textarea name="description" required minLength={1} maxLength={10000} rows={4} /></label>
       <label className="upload-field">Book file (PDF or EPUB, max 100 MB)<input name="bookFile" type="file" accept=".pdf,.epub,application/pdf,application/epub+zip" required /></label>

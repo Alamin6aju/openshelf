@@ -255,6 +255,8 @@ h2 { margin: 13px 0 0; font: 500 clamp(35px, 4vw, 47px)/1.1 var(--font-heading);
 .availability-dot { flex: 0 0 8px; height: 8px; margin-top: 5px; border-radius: 50%; background: var(--accent); }
 .availability-note strong { font-size: 11px; }
 .availability-note p { margin: 4px 0 0; color: var(--muted); font-size: 10px; line-height: 1.6; }
+.detail-tags { display: flex; flex-wrap: wrap; gap: 7px; margin: 17px 0; }
+.detail-tags span { padding: 5px 9px; border: 1px solid var(--line); color: var(--muted); font-size: 9px; }
 .book-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; margin: 0; border-top: 1px solid var(--line); }
 .book-facts div { padding: 10px 0; border-bottom: 1px solid var(--line); }
 .book-facts dt { color: var(--muted); font-size: 9px; }
@@ -335,12 +337,15 @@ h2 { margin: 13px 0 0; font: 500 clamp(35px, 4vw, 47px)/1.1 var(--font-heading);
 .admin-list { margin-top: 48px; border-top: 1px solid var(--line); }
 .admin-list-heading { display: flex; align-items: baseline; gap: 11px; padding: 20px 0 10px; }
 .admin-list-heading > span { color: var(--muted); font-size: 10px; }
-.admin-book-row { display: grid; grid-template-columns: minmax(0,1fr) auto repeat(3,auto); gap: 10px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.admin-book-row { display: grid; grid-template-columns: minmax(0,1fr) auto repeat(4,auto); gap: 10px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
 .admin-book-row > div { display: flex; flex-direction: column; gap: 3px; }
 .admin-book-row > div a { font: 500 17px var(--font-heading); }
 .admin-book-row > div span { color: var(--muted); font-size: 9px; }
 .admin-book-row > button { padding: 7px 10px; border: 1px solid var(--line); background: transparent; color: var(--ink); font-size: 9px; cursor: pointer; }
 .admin-book-row > button:disabled { opacity: .5; }
+.admin-book-row > .admin-edit { grid-column: 1 / -1; }
+.admin-edit > summary { color: var(--green); font-size: 10px; cursor: pointer; }
+.admin-edit .admin-form { margin-top: 12px; }
 .status-pill { padding: 4px 8px; border-radius: 20px; color: #765d37; background: #f0e6ce; font-size: 8px; }
 .status-pill.published { color: #315848; background: #dce8dc; }
 .admin-list-empty { color: var(--muted); font-size: 11px; }

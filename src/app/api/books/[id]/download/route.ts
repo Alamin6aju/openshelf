@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { createBackblazePresignedUrl } from "@/lib/backblaze";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -8,19 +9,32 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 
   const { data: book, error } = await supabase
     .from("books")
-    .select("id, title, can_download, book_files(storage_path)")
+    .select("id, title, can_download, book_files(storage_path, storage_provider, format)")
     .eq("id", id)
     .eq("is_published", true)
     .eq("can_download", true)
     .maybeSingle();
   if (error) return NextResponse.json({ error: "Unable to verify download permissions." }, { status: 500 });
-  if (!book?.can_download || !book.book_files?.[0]) {
+  const file = book?.book_files?.[0];
+  if (!book?.can_download || !file) {
     return NextResponse.json({ error: "This book is not available for download." }, { status: 404 });
+  }
+
+  if (file.storage_provider === "backblaze") {
+    const safeTitle = book.title.replace(/[^a-z0-9._-]+/gi, "-").replace(/^-+|-+$/g, "").slice(0, 120) || "book";
+    try {
+      const signedUrl = await createBackblazePresignedUrl(file.storage_path, "GET", 60, {
+        downloadFilename: `${safeTitle}.${file.format.toLocaleLowerCase()}`,
+      });
+      return NextResponse.redirect(signedUrl, { status: 302 });
+    } catch {
+      return NextResponse.json({ error: "Unable to create a protected download link." }, { status: 503 });
+    }
   }
 
   const { data: signed, error: signingError } = await supabase.storage
     .from("book-files")
-    .createSignedUrl(book.book_files[0].storage_path, 60, { download: true });
+    .createSignedUrl(file.storage_path, 60, { download: true });
   if (signingError) return NextResponse.json({ error: "Unable to create a protected download link." }, { status: 500 });
   return NextResponse.redirect(signed.signedUrl, { status: 302 });
 }
