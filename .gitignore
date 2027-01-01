@@ -21,3 +21,4 @@ service-account*.json
 /private-books/
 /uploads/
 /backups/
+.vercel
