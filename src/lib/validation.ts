@@ -38,6 +38,7 @@ export function validateBookFile(file: Pick<File, "name" | "size" | "type">) {
   const extension = file.name.split(".").pop()?.toLocaleLowerCase();
   const allowed =
     (extension === "pdf" && file.type === "application/pdf") ||
+    (extension === "txt" && (file.type === "text/plain" || file.type === "text/plain;charset=utf-8" || file.type === "application/octet-stream")) ||
     (extension === "epub" &&
       (file.type === "application/epub+zip" || file.type === "application/octet-stream"));
   return allowed && file.size > 0 && file.size <= MAX_BOOK_FILE_BYTES;

@@ -5,7 +5,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { MAX_BOOK_FILE_BYTES, MAX_COVER_FILE_BYTES } from "@/lib/validation";
 
 const finalizeSchema = z.object({
-  format: z.enum(["PDF", "EPUB"]),
+  format: z.enum(["PDF", "EPUB", "TXT"]),
   provider: z.enum(["supabase", "backblaze"]),
   size: z.number().int().positive().max(MAX_BOOK_FILE_BYTES),
   bookPath: z.string(),
@@ -73,8 +73,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     .select("id").eq("id", id).eq("is_published", false).maybeSingle();
   if (bookError || !book) return NextResponse.json({ error: "Unpublished book draft not found." }, { status: 404 });
 
-  const extension = parsed.data.format === "PDF" ? "pdf" : "epub";
-  const expectedType = parsed.data.format === "PDF" ? "application/pdf" : "application/epub+zip";
+  const extension = parsed.data.format === "PDF" ? "pdf" : parsed.data.format === "TXT" ? "txt" : "epub";
+  const expectedType = parsed.data.format === "PDF" ? "application/pdf" : parsed.data.format === "TXT" ? "text/plain" : "application/epub+zip";
   const filePath = parsed.data.bookPath;
   const prefix = `books/${id}/files/`;
   const filename = filePath.slice(prefix.length);
@@ -107,13 +107,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (uploadedSize !== parsed.data.size || uploadedSize > MAX_BOOK_FILE_BYTES) {
     return NextResponse.json({ error: "Uploaded file size could not be verified. Try the upload again." }, { status: 400 });
   }
-  if (uploadedType !== expectedType && !(parsed.data.format === "EPUB" && uploadedType === "application/octet-stream")) {
+  if (uploadedType !== expectedType && !((parsed.data.format === "EPUB" || parsed.data.format === "TXT") && uploadedType === "application/octet-stream")) {
     return NextResponse.json({ error: "Uploaded file type does not match the selected format." }, { status: 400 });
   }
   const signature = await readSignature(fileUrl);
-  const validSignature = signature && (parsed.data.format === "PDF"
+  const validSignature = parsed.data.format === "TXT" || (signature && (parsed.data.format === "PDF"
     ? new TextDecoder().decode(signature.subarray(0, 5)) === "%PDF-"
-    : signature[0] === 0x50 && signature[1] === 0x4b);
+    : signature[0] === 0x50 && signature[1] === 0x4b));
   if (!validSignature) return NextResponse.json({ error: "The uploaded file contents do not match the selected format." }, { status: 400 });
 
   if (parsed.data.coverUploaded) {

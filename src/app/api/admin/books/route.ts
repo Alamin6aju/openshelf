@@ -37,7 +37,7 @@ export async function POST(request: Request) {
   const parsed = requestSchema.safeParse(input);
   if (!parsed.success) return NextResponse.json({ error: "Review the book details and selected files." }, { status: 400 });
   if (!validateBookFile(parsed.data.bookFile) || parsed.data.bookFile.size > MAX_BOOK_FILE_BYTES) {
-    return NextResponse.json({ error: "Choose a PDF or EPUB file no larger than 100 MB." }, { status: 400 });
+    return NextResponse.json({ error: "Choose a PDF, EPUB, or TXT file no larger than 100 MB." }, { status: 400 });
   }
   if (parsed.data.coverFile && (!validateCoverFile(parsed.data.coverFile) || parsed.data.coverFile.size > MAX_COVER_FILE_BYTES)) {
     return NextResponse.json({ error: "Choose a JPG, PNG, or WebP cover no larger than 5 MB." }, { status: 400 });
@@ -50,9 +50,11 @@ export async function POST(request: Request) {
   }
 
   const { metadata, bookFile, coverFile } = parsed.data;
-  const isPdf = bookFile.name.toLocaleLowerCase().endsWith(".pdf");
-  const extension = isPdf ? "pdf" : "epub";
-  const contentType = isPdf ? "application/pdf" : "application/epub+zip";
+  const lowerName = bookFile.name.toLocaleLowerCase();
+  const isPdf = lowerName.endsWith(".pdf");
+  const isTxt = lowerName.endsWith(".txt");
+  const extension = isPdf ? "pdf" : isTxt ? "txt" : "epub";
+  const contentType = isPdf ? "application/pdf" : isTxt ? "text/plain" : "application/epub+zip";
   const { data: existing, error: existingError } = await supabase.from("books")
     .select("id, is_published, cover_path, archived_at").eq("slug", metadata.slug).maybeSingle();
   if (existingError) return NextResponse.json({ error: "The existing book record could not be checked." }, { status: 500 });
@@ -146,7 +148,7 @@ export async function POST(request: Request) {
     bookFile: {
       ...bookUpload,
       path: filePath,
-      format: isPdf ? "PDF" : "EPUB",
+      format: isPdf ? "PDF" : isTxt ? "TXT" : "EPUB",
       size: bookFile.size,
       contentType,
     },
