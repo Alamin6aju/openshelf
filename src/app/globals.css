@@ -275,6 +275,17 @@ h2 { margin: 13px 0 0; font: 500 clamp(35px, 4vw, 47px)/1.1 var(--font-heading);
 .editorial-cards article > span { color: var(--green); }
 .editorial-cards h2,.editorial-note h2,.legal-content h2 { margin: 13px 0 5px; font: 500 25px var(--font-heading); letter-spacing: -.3px; }
 .editorial-cards p,.editorial-note p,.legal-content p { color: var(--muted); font-size: 12px; line-height: 1.8; }
+.owner-profile { display: grid; grid-template-columns: minmax(220px,320px) minmax(0,1fr); align-items: center; gap: clamp(30px,7vw,90px); max-width: 1050px; padding-top: 35px; padding-bottom: 80px; }
+.owner-portrait { overflow: hidden; aspect-ratio: 4 / 5; background: var(--paper-deep); }
+.owner-portrait img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 34%; }
+.owner-copy h2 { margin: 13px 0; font: 500 clamp(36px,5vw,54px)/1.1 var(--font-heading); letter-spacing: -1.5px; }
+.owner-copy h2 em { color: var(--green); font-weight: 400; }
+.owner-name { margin: 0 0 22px; color: var(--ink); font-size: 13px; font-weight: 600; letter-spacing: .11em; }
+.owner-copy dl { margin: 0; border-top: 1px solid var(--line); }
+.owner-copy dl > div { display: grid; grid-template-columns: 90px minmax(0,1fr); gap: 12px; padding: 13px 0; border-bottom: 1px solid var(--line); font-size: 11px; }
+.owner-copy dt { color: var(--muted); }
+.owner-copy dd { margin: 0; overflow-wrap: anywhere; }
+.owner-copy dd a { color: var(--green); }
 .editorial-note { padding-top: 48px; padding-bottom: 87px; border-top: 1px solid var(--line); }
 .editorial-note p { max-width: 690px; margin-bottom: 20px; }
 .legal-content { padding-top: 5px; padding-bottom: 100px; }
@@ -536,6 +547,8 @@ h2 { margin: 13px 0 0; font: 500 clamp(35px, 4vw, 47px)/1.1 var(--font-heading);
   .editorial-hero h1 { font-size: 53px; letter-spacing: -2px; }
   .editorial-cards { grid-template-columns: 1fr; gap: 10px; padding-bottom: 56px; }
   .editorial-cards article { min-height: 0; padding: 18px; }
+  .owner-profile { grid-template-columns: minmax(0,1fr); gap: 24px; padding-top: 10px; padding-bottom: 56px; }
+  .owner-portrait { width: min(100%,320px); }
   .editorial-note { padding-top: 35px; padding-bottom: 63px; }
   .legal-content { padding-bottom: 70px; }
   .auth-page { padding: 35px 14px 60px; }
