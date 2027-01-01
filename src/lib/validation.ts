@@ -1,0 +1,52 @@
+import { z } from "zod";
+
+export const bookMetadataSchema = z.object({
+  title: z.string().trim().min(1).max(300),
+  slug: z.string().trim().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(300),
+  description: z.string().trim().min(1).max(10_000),
+  language: z.string().trim().min(2).max(35),
+  publicationYear: z.number().int().min(-3000).max(new Date().getFullYear()),
+  license: z.string().trim().min(1).max(120),
+  sourceUrl: z.string().url().max(2048).nullable(),
+  canRead: z.boolean(),
+  canDownload: z.boolean(),
+  rightsConfirmed: z.literal(true),
+});
+
+export const adminBookMetadataSchema = bookMetadataSchema.extend({
+  author: z.string().trim().min(1).max(200),
+  category: z.string().trim().min(1).max(120),
+  publisher: z.string().trim().max(200).nullable(),
+  licenseUrl: z.string().url().max(2048).nullable(),
+  rightsHolder: z.string().trim().max(200).nullable(),
+  attribution: z.string().trim().min(1).max(2000),
+});
+
+export const MAX_BOOK_FILE_BYTES = 100 * 1024 * 1024;
+export const MAX_COVER_FILE_BYTES = 5 * 1024 * 1024;
+
+export const uploadDescriptorSchema = z.object({
+  name: z.string().min(1).max(255),
+  type: z.string().max(100),
+  size: z.number().int().positive(),
+});
+
+export function validateBookFile(file: Pick<File, "name" | "size" | "type">) {
+  const extension = file.name.split(".").pop()?.toLocaleLowerCase();
+  const allowed =
+    (extension === "pdf" && file.type === "application/pdf") ||
+    (extension === "epub" &&
+      (file.type === "application/epub+zip" || file.type === "application/octet-stream"));
+  return allowed && file.size > 0 && file.size <= MAX_BOOK_FILE_BYTES;
+}
+
+export function validateCoverFile(file: Pick<File, "name" | "size" | "type">) {
+  const extension = file.name.split(".").pop()?.toLocaleLowerCase();
+  const allowedType = ["image/jpeg", "image/png", "image/webp"].includes(file.type);
+  return (
+    allowedType &&
+    ["jpg", "jpeg", "png", "webp"].includes(extension ?? "") &&
+    file.size > 0 &&
+    file.size <= MAX_COVER_FILE_BYTES
+  );
+}

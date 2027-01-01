@@ -1,0 +1,112 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  adminBookMetadataSchema,
+  MAX_BOOK_FILE_BYTES,
+  MAX_COVER_FILE_BYTES,
+  uploadDescriptorSchema,
+  validateBookFile,
+  validateCoverFile,
+} from "@/lib/validation";
+
+export const runtime = "nodejs";
+
+const requestSchema = z.object({
+  metadata: adminBookMetadataSchema,
+  bookFile: uploadDescriptorSchema,
+  coverFile: uploadDescriptorSchema.nullable(),
+});
+
+function slugify(value: string) {
+  return value.toLocaleLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || crypto.randomUUID();
+}
+
+export async function POST(request: Request) {
+  const supabase = await createSupabaseServerClient();
+  if (!supabase) return NextResponse.json({ error: "Supabase is not configured." }, { status: 503 });
+  const { data: { user }, error: userError } = await supabase.auth.getUser();
+  if (userError || !user) return NextResponse.json({ error: "Sign in to continue." }, { status: 401 });
+  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
+  if (profile?.role !== "admin") return NextResponse.json({ error: "Administrator access is required." }, { status: 403 });
+
+  let input: unknown;
+  try {
+    input = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Book details could not be read." }, { status: 400 });
+  }
+  const parsed = requestSchema.safeParse(input);
+  if (!parsed.success) return NextResponse.json({ error: "Review the book details and selected files." }, { status: 400 });
+  if (!validateBookFile(parsed.data.bookFile) || parsed.data.bookFile.size > MAX_BOOK_FILE_BYTES) {
+    return NextResponse.json({ error: "Choose a PDF or EPUB file no larger than 100 MB." }, { status: 400 });
+  }
+  if (parsed.data.coverFile && (!validateCoverFile(parsed.data.coverFile) || parsed.data.coverFile.size > MAX_COVER_FILE_BYTES)) {
+    return NextResponse.json({ error: "Choose a JPG, PNG, or WebP cover no larger than 5 MB." }, { status: 400 });
+  }
+
+  const { metadata, bookFile, coverFile } = parsed.data;
+  const isPdf = bookFile.name.toLocaleLowerCase().endsWith(".pdf");
+  const extension = isPdf ? "pdf" : "epub";
+  const { data: existing } = await supabase.from("books").select("id, is_published").eq("slug", metadata.slug).maybeSingle();
+  if (existing) return NextResponse.json({ error: "That book URL slug is already in use." }, { status: 409 });
+
+  const { data: category, error: categoryError } = await supabase
+    .from("categories")
+    .upsert({ name: metadata.category, slug: slugify(metadata.category) }, { onConflict: "slug" })
+    .select("id").single();
+  if (categoryError || !category) return NextResponse.json({ error: "The subject could not be saved." }, { status: 400 });
+  const { data: author, error: authorError } = await supabase
+    .from("authors")
+    .upsert({ name: metadata.author }, { onConflict: "name" })
+    .select("id").single();
+  if (authorError || !author) return NextResponse.json({ error: "The author could not be saved." }, { status: 400 });
+
+  const bookId = crypto.randomUUID();
+  const filePath = `books/${bookId}/book.${extension}`;
+  const coverExtension = coverFile?.name.split(".").pop()?.toLocaleLowerCase();
+  const coverPath = coverFile && coverExtension ? `books/${bookId}/cover.${coverExtension}` : null;
+  const { data: bookUpload, error: bookUploadError } = await supabase.storage
+    .from("book-files").createSignedUploadUrl(filePath, { upsert: true });
+  if (bookUploadError || !bookUpload) return NextResponse.json({ error: "A protected upload could not be prepared. Check the book-files bucket and Storage policies." }, { status: 400 });
+
+  let coverUpload: { path: string; token: string } | null = null;
+  if (coverPath) {
+    const { data, error } = await supabase.storage.from("book-covers").createSignedUploadUrl(coverPath, { upsert: true });
+    if (error || !data) return NextResponse.json({ error: "A protected cover upload could not be prepared. Check the book-covers bucket and Storage policies." }, { status: 400 });
+    coverUpload = { path: data.path, token: data.token };
+  }
+
+  const { error: bookError } = await supabase.from("books").insert({
+    id: bookId,
+    slug: metadata.slug,
+    title: metadata.title,
+    description: metadata.description,
+    publisher: metadata.publisher,
+    publication_year: metadata.publicationYear,
+    language: metadata.language,
+    category_id: category.id,
+    license_type: metadata.license,
+    license_url: metadata.licenseUrl,
+    source_url: metadata.sourceUrl,
+    rights_holder: metadata.rightsHolder,
+    attribution: metadata.attribution,
+    rights_confirmed: true,
+    can_read: metadata.canRead,
+    can_download: metadata.canDownload,
+    is_published: false,
+    cover_style: "sage",
+    cover_path: coverPath,
+  });
+  if (bookError) return NextResponse.json({ error: "The book record could not be saved." }, { status: 400 });
+
+  const { error: relationError } = await supabase.from("book_authors").insert({ book_id: bookId, author_id: author.id });
+  if (relationError) return NextResponse.json({ error: "The draft was saved, but its author relation could not be saved." }, { status: 500 });
+
+  return NextResponse.json({
+    message: "Draft created. Uploading the selected files directly to protected Supabase Storage…",
+    bookId,
+    bookFile: { path: bookUpload.path, token: bookUpload.token, format: isPdf ? "PDF" : "EPUB", size: bookFile.size },
+    coverFile: coverUpload && coverFile ? { ...coverUpload, size: coverFile.size } : null,
+  }, { status: 201 });
+}

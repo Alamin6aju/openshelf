@@ -1,0 +1,22 @@
+node_modules/
+.next/
+.vercel/
+out/
+coverage/
+playwright-report/
+test-results/
+.env*
+!.env.example
+*.tsbuildinfo
+
+# Local credentials and private content
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+service-account*.json
+*.pdf
+*.epub
+/private-books/
+/uploads/
