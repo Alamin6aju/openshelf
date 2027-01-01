@@ -1,7 +1,7 @@
 create extension if not exists pgcrypto;
 
 create type public.user_role as enum ('member', 'admin');
-create type public.book_format as enum ('PDF', 'EPUB');
+create type public.book_format as enum ('PDF', 'EPUB', 'TXT');
 
 create table public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,

@@ -1,11 +1,18 @@
 import { NextResponse } from "next/server";
 import { createBackblazePresignedUrl } from "@/lib/backblaze";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { books } from "@/lib/books";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await createSupabaseServerClient();
-  if (!supabase) return NextResponse.json({ error: "The library file service is not configured." }, { status: 503 });
+  if (!supabase) {
+    const book = books.find((item) => item.id === id);
+    if (!book?.canDownload || !book.localFile) {
+      return NextResponse.json({ error: "This book is not available for download." }, { status: 404 });
+    }
+    return NextResponse.redirect(new URL(book.localFile, _request.url), { status: 302 });
+  }
 
   const { data: book, error } = await supabase
     .from("books")

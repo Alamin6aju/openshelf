@@ -7,9 +7,11 @@ import { validateBookFile, validateCoverFile } from "@/lib/validation";
 function validBookSignature(file: File) {
   return file.slice(0, 8).arrayBuffer().then((buffer) => {
     const bytes = new Uint8Array(buffer);
-    return file.name.toLocaleLowerCase().endsWith(".pdf")
-      ? new TextDecoder().decode(bytes.subarray(0, 5)) === "%PDF-"
-      : bytes[0] === 0x50 && bytes[1] === 0x4b;
+    if (file.name.toLocaleLowerCase().endsWith(".pdf")) {
+      return new TextDecoder().decode(bytes.subarray(0, 5)) === "%PDF-";
+    }
+    if (file.name.toLocaleLowerCase().endsWith(".txt")) return true;
+    return bytes[0] === 0x50 && bytes[1] === 0x4b;
   });
 }
 
@@ -39,7 +41,7 @@ export function AdminBookForm() {
     const coverValue = formData.get("coverFile");
     const coverFile = coverValue instanceof File && coverValue.size > 0 ? coverValue : null;
     if (!(bookFile instanceof File) || !validateBookFile(bookFile) || !await validBookSignature(bookFile)) {
-      setStatus("Choose a valid PDF or EPUB file no larger than 100 MB.");
+      setStatus("Choose a valid PDF, EPUB, or TXT file no larger than 100 MB.");
       setBusy(false);
       return;
     }
@@ -90,7 +92,7 @@ export function AdminBookForm() {
           path: string;
           token?: string;
           uploadUrl?: string;
-          format: "PDF" | "EPUB";
+          format: "PDF" | "EPUB" | "TXT";
           size: number;
           contentType: string;
         };
@@ -178,7 +180,7 @@ export function AdminBookForm() {
       <label>Tags<input name="tags" placeholder="Classic, Historical fiction…" maxLength={1600} /></label>
       <label>Attribution<input name="attribution" required maxLength={2000} /></label>
       <label className="form-wide">Description<textarea name="description" required minLength={1} maxLength={10000} rows={4} /></label>
-      <label className="upload-field">Book file (PDF or EPUB, max 100 MB)<input name="bookFile" type="file" accept=".pdf,.epub,application/pdf,application/epub+zip" required /></label>
+      <label className="upload-field">Book file (PDF, EPUB, or TXT, max 100 MB)<input name="bookFile" type="file" accept=".pdf,.epub,.txt,application/pdf,application/epub+zip,text/plain" required /></label>
       <label className="upload-field">Cover image (JPG, PNG, or WebP, max 5 MB)<input name="coverFile" type="file" accept="image/jpeg,image/png,image/webp" /></label>
     </div>
     <div className="check-options">

@@ -122,7 +122,7 @@ export function ExploreLibrary({
           <datalist id="language-options"><option value="English" /><option value="Bengali" /><option value="Arabic" /><option value="French" /><option value="Spanish" /></datalist>
           <label className="filter-label" htmlFor="format-filter">Available format</label>
           <select id="format-filter" value={format} onChange={(event) => updateFilter(setFormat, event.target.value)}>
-            <option value="">All formats</option><option>PDF</option><option>EPUB</option>
+            <option value="">All formats</option><option>PDF</option><option>EPUB</option><option>TXT</option>
           </select>
           <div className="year-filters">
             <label className="filter-label" htmlFor="year-from">Published from<input className="filter-input" id="year-from" type="number" min="-3000" max="3000" value={yearFrom} onChange={(event) => updateFilter(setYearFrom, event.target.value)} /></label>

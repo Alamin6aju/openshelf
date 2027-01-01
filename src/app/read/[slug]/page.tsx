@@ -11,11 +11,15 @@ export default async function ReadBookPage({ params }: { params: Promise<{ slug:
   const book = await getLibraryBook(slug);
   if (!book) notFound();
   let fileUrl: string | null = null;
-  let format: "PDF" | "EPUB" | null = null;
+  let format: "PDF" | "EPUB" | "TXT" | null = null;
   let isAuthenticated = false;
   let initialPage = 1;
   let initialCfi: string | null = null;
   const supabase = await createSupabaseServerClient();
+  if (!supabase && book.localFile) {
+    fileUrl = book.localFile;
+    format = "TXT";
+  }
   if (supabase && book.canRead) {
     const { data: { user } } = await supabase.auth.getUser();
     isAuthenticated = Boolean(user);

@@ -27,9 +27,10 @@ const adminMetadata = {
 };
 
 describe("book file validation", () => {
-  it("accepts supported PDF and EPUB descriptors within the size limit", () => {
+  it("accepts supported PDF, EPUB, and TXT descriptors within the size limit", () => {
     expect(validateBookFile({ name: "sample.pdf", type: "application/pdf", size: 16 })).toBe(true);
     expect(validateBookFile({ name: "sample.epub", type: "application/octet-stream", size: MAX_BOOK_FILE_BYTES })).toBe(true);
+    expect(validateBookFile({ name: "sample.txt", type: "text/plain", size: 16 })).toBe(true);
   });
 
   it("rejects mismatched, empty, and oversized book files", () => {
